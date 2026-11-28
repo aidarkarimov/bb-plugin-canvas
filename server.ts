@@ -7,7 +7,87 @@
 import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import { describeCanvas, snapshotShapeIds } from "./canvas-read";
-import { drawSpecSchema } from "./spec";
+import { readFileSync, statSync } from "node:fs";
+import { drawSpecSchema, type DrawImage } from "./spec";
+
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const IMAGE_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+};
+
+/** Natural pixel size from the file header (png, jpeg, gif, webp). */
+function imageSize(buf: Buffer, ext: string): { w: number; h: number } | null {
+  try {
+    if (ext === "png") return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+    if (ext === "gif") return { w: buf.readUInt16LE(6), h: buf.readUInt16LE(8) };
+    if (ext === "webp") {
+      const kind = buf.toString("ascii", 12, 16);
+      if (kind === "VP8X") {
+        return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+      }
+      if (kind === "VP8L") {
+        const b = buf.readUInt32LE(21);
+        return { w: 1 + (b & 0x3fff), h: 1 + ((b >> 14) & 0x3fff) };
+      }
+      if (kind === "VP8 ") {
+        return { w: buf.readUInt16LE(26) & 0x3fff, h: buf.readUInt16LE(28) & 0x3fff };
+      }
+      return null;
+    }
+    // jpeg: walk the segments to the first start-of-frame marker
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) {
+        i++;
+        continue;
+      }
+      const marker = buf[i + 1];
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+        return { w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
+      }
+      i += 2 + buf.readUInt16BE(i + 2);
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+/** Read an image file for the agent: data URL plus natural size, or an error. */
+function loadImage(image: DrawImage): { image: DrawImage } | { error: string } {
+  if (!image.path) {
+    return image.src ? { image } : { error: `image "${image.id}" needs a path.` };
+  }
+  const ext = (image.path.split(".").pop() ?? "").toLowerCase();
+  const mime = IMAGE_MIME[ext];
+  if (!mime) return { error: `image "${image.id}": only png, jpg, gif and webp files are supported.` };
+  try {
+    const size = statSync(image.path).size;
+    if (size > MAX_IMAGE_BYTES) {
+      return { error: `image "${image.id}" is ${Math.round(size / 1048576)} MB; the limit is 8 MB.` };
+    }
+    const buf = readFileSync(image.path);
+    const dims = imageSize(buf, ext === "jpeg" ? "jpg" : ext);
+    if (!dims || dims.w <= 0 || dims.h <= 0) {
+      return { error: `image "${image.id}": could not read the picture size.` };
+    }
+    const { path: _path, ...rest } = image;
+    return {
+      image: {
+        ...rest,
+        src: `data:${mime};base64,${buf.toString("base64")}`,
+        naturalW: dims.w,
+        naturalH: dims.h,
+      },
+    };
+  } catch (err) {
+    return { error: `image "${image.id}": cannot read ${image.path} (${(err as Error).message}).` };
+  }
+}
 
 export const rpcContract = defineRpcContract({
   canvas_get: {
@@ -246,19 +326,31 @@ export default async function plugin(bb: BbPluginApi) {
       "Pass `steps` to animate a walkthrough: each step can add or move shapes, fly " +
       "the camera to `focus` nodes, `pulse` nodes, send a dot along an edge with " +
       "`flow`, show a `caption`, and `hold` before the next beat. " +
+      "`images` places pictures (png/jpg/gif/webp, up to 8 MB each) from absolute file " +
+      "`path`s: {id, path, x?, y?, w?}; without x/y a new image goes below the existing " +
+      "content, and re-sending an id replaces it. " +
       "`loop` repeats the timeline (a count, or true to keep going until the user " +
       "touches the canvas).",
     presentation: {
       label: { pending: "Drawing on the canvas", completed: "Drew on the canvas" },
     },
     parameters: drawSpecSchema,
-    async execute(spec, { threadId }) {
+    async execute(input, { threadId }) {
       if (!threadId) {
         return {
           content: [{ type: "text", text: "canvas_draw needs a thread context." }],
           isError: true,
         };
       }
+      const loaded: DrawImage[] = [];
+      for (const img of input.images ?? []) {
+        const res = loadImage(img);
+        if ("error" in res) {
+          return { content: [{ type: "text", text: res.error }], isError: true };
+        }
+        loaded.push(res.image);
+      }
+      const spec = input.images ? { ...input, images: loaded } : input;
       const nodeIds = new Set((spec.nodes ?? []).map((n) => n.id));
       const now = new Date().toISOString();
       // Work out, from the saved canvas, where this batch is going to land so
@@ -306,6 +398,7 @@ export default async function plugin(bb: BbPluginApi) {
         spec.nodes?.length ? `${spec.nodes.length} node(s)` : null,
         spec.edges?.length ? `${spec.edges.length} edge(s)` : null,
         spec.texts?.length ? `${spec.texts.length} text(s)` : null,
+        spec.images?.length ? `${spec.images.length} image(s)` : null,
         spec.steps?.length ? `${spec.steps.length} animation step(s)` : null,
         spec.steps?.length && spec.loop
           ? `looping ${spec.loop === true ? "until the user interacts" : `${spec.loop}x`}`

@@ -18,7 +18,7 @@ const LINTED_TYPES = new Set(["geo", "note", "text", "frame", "image"]);
 /** `shape:node-foo` -> `node "foo"`; anything else is described by its type and label. */
 function describe(shape: TLShape): string {
   const id = String(shape.id);
-  for (const kind of ["node", "text"]) {
+  for (const kind of ["node", "text", "image"]) {
     const prefix = `shape:${kind}-`;
     if (id.startsWith(prefix)) return `${kind} "${id.slice(prefix.length)}"`;
   }

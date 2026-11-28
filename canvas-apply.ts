@@ -2,6 +2,7 @@
 // Deterministic shape ids (derived from spec ids) make re-sent nodes update
 // in place instead of duplicating.
 import {
+  AssetRecordType,
   createShapeId,
   toRichText,
   type Editor,
@@ -15,7 +16,7 @@ import {
   type LayoutResult,
   type Placed,
 } from "./layout";
-import type { DrawEdge, DrawNode, DrawSpec, DrawText } from "./spec";
+import type { DrawEdge, DrawImage, DrawNode, DrawSpec, DrawText } from "./spec";
 
 const GEO_BY_SHAPE = {
   rect: "rectangle",
@@ -179,6 +180,68 @@ export function applyText(editor: Editor, text: DrawText, layout: LayoutResult) 
   else editor.createShape(shape);
 }
 
+export function imageShapeId(id: string): TLShapeId {
+  return createShapeId(`image-${id}`);
+}
+
+const IMAGE_GAP = 80;
+const DEFAULT_IMAGE_W = 900;
+
+/**
+ * Place a picture. Re-sending an id replaces the picture in place. Without
+ * x/y, a new image goes below everything already on the canvas, left-aligned.
+ */
+export function applyImage(editor: Editor, image: DrawImage) {
+  if (!image.src || !image.naturalW || !image.naturalH) return;
+  const id = imageShapeId(image.id);
+  const existing = editor.getShape(id);
+  const w = Math.round(image.w ?? Math.min(image.naturalW, DEFAULT_IMAGE_W));
+  const h = Math.round((w * image.naturalH) / image.naturalW);
+
+  let x = image.x ?? existing?.x;
+  let y = image.y ?? existing?.y;
+  if (x === undefined || y === undefined) {
+    let minX = Infinity;
+    let maxY = -Infinity;
+    for (const sid of editor.getCurrentPageShapeIds()) {
+      const b = editor.getShapePageBounds(sid);
+      if (!b) continue;
+      minX = Math.min(minX, b.minX);
+      maxY = Math.max(maxY, b.maxY);
+    }
+    x = x ?? (Number.isFinite(minX) ? minX : 0);
+    y = y ?? (Number.isFinite(maxY) ? maxY + IMAGE_GAP : 0);
+  }
+
+  const assetId = AssetRecordType.createId(`image-${image.id}`);
+  const mime = /^data:([^;,]+)/.exec(image.src)?.[1] ?? "image/png";
+  editor.createAssets([
+    {
+      id: assetId,
+      typeName: "asset",
+      type: "image",
+      meta: {},
+      props: {
+        name: image.id,
+        src: image.src,
+        w: image.naturalW,
+        h: image.naturalH,
+        mimeType: mime,
+        isAnimated: mime === "image/gif",
+      },
+    },
+  ]);
+  const shape = {
+    id,
+    type: "image" as const,
+    x,
+    y,
+    props: { assetId, w, h },
+  };
+  if (existing) editor.updateShape(shape);
+  else editor.createShape(shape);
+}
+
 export function clearCanvas(editor: Editor) {
   const all = [...editor.getCurrentPageShapeIds()];
   if (all.length > 0) editor.deleteShapes(all);
@@ -308,6 +371,7 @@ export function applyDrawSpec(editor: Editor, spec: DrawSpec) {
     for (const node of spec.nodes ?? []) applyNode(editor, node, layout);
     for (const edge of spec.edges ?? []) applyEdge(editor, edge);
     for (const text of spec.texts ?? []) applyText(editor, text, layout);
+    for (const image of spec.images ?? []) applyImage(editor, image);
   });
   try {
     editor.zoomToFit({ animation: { duration: 200 } });

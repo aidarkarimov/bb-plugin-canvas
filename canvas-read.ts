@@ -130,6 +130,7 @@ export function describeCanvas(
   const nodeLines: string[] = [];
   const arrowLines: string[] = [];
   const textLines: string[] = [];
+  const imageLines: string[] = [];
   const otherCounts = new Map<string, number>();
   // shape id -> the label used in arrow descriptions
   const nameOf = new Map<string, string>();
@@ -186,6 +187,14 @@ export function describeCanvas(
       continue;
     }
 
+    if (shape.type === "image") {
+      const imageId = specId(id, "image");
+      imageLines.push(
+        `- ${imageId ? `id "${imageId}"` : "user-added"} ${at} ${round(props.w)}x${round(props.h)}`,
+      );
+      continue;
+    }
+
     const type = String(shape.type ?? "unknown");
     otherCounts.set(type, (otherCounts.get(type) ?? 0) + 1);
   }
@@ -196,6 +205,7 @@ export function describeCanvas(
   if (nodeLines.length > 0) sections.push("", "Nodes:", ...nodeLines);
   if (arrowLines.length > 0) sections.push("", "Arrows:", ...arrowLines);
   if (textLines.length > 0) sections.push("", "Text:", ...textLines);
+  if (imageLines.length > 0) sections.push("", "Images:", ...imageLines);
   if (otherCounts.size > 0) {
     const summary = [...otherCounts.entries()]
       .map(([type, n]) => `${n} ${type}`)

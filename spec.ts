@@ -49,6 +49,26 @@ export const textSchema = z.object({
 });
 
 /**
+ * A picture placed on the canvas. The agent passes `path` (a file on the
+ * machine running bb); the server reads it and stores `src` (a data URL) plus
+ * the natural size, so the panel never touches the disk.
+ */
+export const imageSchema = z.object({
+  id: z.string().min(1).max(64),
+  // Absolute path to a png / jpeg / gif / webp file (agent input).
+  path: z.string().max(2000).optional(),
+  // Filled in by the server from `path`: data URL and natural size.
+  src: z.string().optional(),
+  naturalW: z.number().positive().optional(),
+  naturalH: z.number().positive().optional(),
+  // Omit x/y and a new image is placed below everything on the canvas.
+  x: z.number().optional(),
+  y: z.number().optional(),
+  // Display width in canvas units (height keeps the aspect ratio).
+  w: z.number().positive().max(4000).optional(),
+});
+
+/**
  * How nodes without explicit x/y are placed.
  * - `auto` (default): layered left-to-right layout from the edge graph.
  * - `lr` / `tb`: force a layered layout for *every* node in this batch,
@@ -90,6 +110,7 @@ export const drawSpecSchema = z.object({
   nodes: z.array(nodeSchema).max(120).optional(),
   edges: z.array(edgeSchema).max(200).optional(),
   texts: z.array(textSchema).max(60).optional(),
+  images: z.array(imageSchema).max(30).optional(),
   // Optional animated walkthrough played after the static shapes land.
   steps: z.array(stepSchema).max(24).optional(),
   // Repeat the timeline: a count (max 10), or `true` to keep replaying until
@@ -102,4 +123,5 @@ export type DrawLayout = z.infer<typeof layoutSchema>;
 export type DrawNode = z.infer<typeof nodeSchema>;
 export type DrawEdge = z.infer<typeof edgeSchema>;
 export type DrawText = z.infer<typeof textSchema>;
+export type DrawImage = z.infer<typeof imageSchema>;
 export type DrawStep = z.infer<typeof stepSchema>;

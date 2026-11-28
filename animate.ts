@@ -14,6 +14,7 @@ import {
 import {
   applyEdge,
   applyNode,
+  applyImage,
   applyText,
   buildLayout,
   clearCanvas,
@@ -290,6 +291,7 @@ export async function playDrawSpec(
       for (const node of spec.nodes ?? []) applyNode(editor, node, layout);
       for (const edge of spec.edges ?? []) applyEdge(editor, edge);
       for (const text of spec.texts ?? []) applyText(editor, text, layout);
+      for (const image of spec.images ?? []) applyImage(editor, image);
     });
   };
 
@@ -353,6 +355,7 @@ export async function playDrawSpec(
       for (const node of full.nodes ?? []) applyNode(editor, node, layout);
       for (const edge of full.edges ?? []) applyEdge(editor, edge);
       for (const text of full.texts ?? []) applyText(editor, text, layout);
+      for (const image of full.images ?? []) applyImage(editor, image);
       // Never leave playback scaffolding behind in the saved snapshot.
       const strays = [...editor.getCurrentPageShapeIds()].filter((id) =>
         String(id).includes("__flow-"),

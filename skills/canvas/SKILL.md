@@ -10,6 +10,7 @@ Use the `canvas_draw` tool to explain things visually on this thread's shared, e
 - `nodes`: `{ id, label, x?, y?, w?, h?, shape?, color? }` — `shape` is `rect` (default), `ellipse`, `diamond` (decisions), or `note` (sticky note, fixed size, good for annotations). Colors: `black grey blue light-blue violet light-violet green light-green yellow orange red light-red`.
 - `edges`: `{ from, to, label?, color?, dashed? }` — connects node ids with arrows bound to the shapes (they follow when the user drags nodes).
 - `texts`: `{ id, text, x?, y?, size? }` — free-floating labels and headings (`size`: `s m l xl`). Leave `x`/`y` off: unpositioned text stacks above the finished diagram, which is what you want for a title. You cannot guess a safe coordinate, because you do not know where auto-layout will put the boxes.
+- `images`: `{ id, path, x?, y?, w? }` — a picture from an absolute file `path` (png, jpg, gif, webp, up to 8 MB). Leave `x`/`y` off and a new image goes below everything already on the canvas, left-aligned; `w` is the display width (default: natural size up to 900). Re-sending an id replaces that picture in place. Use it to put screenshots, covers or a finished infographic on the board.
 - `layout`: `auto` (default), `lr`, `tb`, or `none` — see below.
 - `clear: true` wipes the canvas first. Use it whenever the new drawing *replaces* what is there. Omit it only when you are extending the diagram already on the board.
 - `steps`: an optional animated walkthrough — see below.
